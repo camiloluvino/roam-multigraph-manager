@@ -116,7 +116,7 @@ Para cada grafo que quieras gestionar:
 ## 📁 Estructura
 
 ```
-roamMultiGraphManager/
+roam-multigraph-manager/
 ├── index.html         # Interfaz principal
 ├── config.local.js    # Configuración local (tokens de API) - NO subir a Git
 ├── .gitignore         # Excluye config.local.js
