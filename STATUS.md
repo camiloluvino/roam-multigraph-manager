@@ -1,5 +1,5 @@
 # STATUS
-**Repositorio Remoto:** [camiloluvino/roamMultiGraphManager](https://github.com/camiloluvino/roamMultiGraphManager)
+**Repositorio Remoto:** [camiloluvino/roam-multigraph-manager](https://github.com/camiloluvino/roam-multigraph-manager)
 
 ## 1. Versión Actual
 **v0.6.1** (Auditoría de Seguridad y Hardening)
