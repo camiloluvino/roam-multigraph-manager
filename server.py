@@ -104,7 +104,10 @@ class HeartbeatHandler(http.server.SimpleHTTPRequestHandler):
                         self._send_json(response.status, resp_body, raw=True)
                 except urllib.error.HTTPError as e:
                     error_body = e.read().decode('utf-8') if e.fp else str(e)
-                    self._send_json(e.code, error_body, raw=True)
+                    extra_headers = {}
+                    if e.headers and e.headers.get('Retry-After'):
+                        extra_headers['Retry-After'] = e.headers.get('Retry-After')
+                    self._send_json(e.code, error_body, raw=True, extra_headers=extra_headers)
                 except urllib.error.URLError as e:
                     self._send_json(502, {'error': f'Error de conexión con Roam: {str(e.reason)}'})
 
@@ -115,12 +118,16 @@ class HeartbeatHandler(http.server.SimpleHTTPRequestHandler):
         else:
             self.send_error(404)
 
-    def _send_json(self, status, data, raw=False):
+    def _send_json(self, status, data, raw=False, extra_headers=None):
         """Helper to send JSON response with CORS headers"""
         self.send_response(status)
         origin = self.headers.get('Origin', 'http://localhost:8000')
         self.send_header('Access-Control-Allow-Origin', origin)
+        self.send_header('Access-Control-Expose-Headers', 'Retry-After')
         self.send_header('Content-Type', 'application/json')
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
         self.end_headers()
         if raw and isinstance(data, str):
             self.wfile.write(data.encode('utf-8'))

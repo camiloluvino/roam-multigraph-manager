@@ -26,53 +26,70 @@ const RoamAPI = {
      * @returns {Promise<any>} API response data
      */
     async _request(graph, endpoint, payload) {
+        const maxRateRetries = 6;
+        let rateHits = 0;
+
         try {
-            let response;
+            while (true) {
+                let response;
 
-            if (endpoint === 'write') {
-                // Route write operations through local proxy to avoid browser payload limits
-                console.log(`[API] Usando proxy local para write en ${graph.name}`);
-                response = await fetch('/api/proxy', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        url: `${graph.baseUrl}/${endpoint}`,
-                        token: graph.token,
-                        payload: payload
-                    })
-                });
-            } else {
-                // Direct request for read operations (q, pull)
-                response = await fetch(`${graph.baseUrl}/${endpoint}`, {
-                    method: 'POST',
-                    headers: {
-                        'X-Authorization': `Bearer ${graph.token}`,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(payload)
-                });
-            }
-
-            const text = await response.text();
-
-            if (!response.ok) {
-                let errorMsg = `HTTP Error ${response.status}`;
-                try {
-                    const errorObj = JSON.parse(text);
-                    if (errorObj.message) errorMsg = errorObj.message;
-                    if (errorObj.error) errorMsg = errorObj.error;
-                } catch {
-                    if (text) errorMsg = text;
+                if (endpoint === 'write') {
+                    // Route write operations through local proxy to avoid browser payload limits
+                    console.log(`[API] Usando proxy local para write en ${graph.name}`);
+                    response = await fetch('/api/proxy', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            url: `${graph.baseUrl}/${endpoint}`,
+                            token: graph.token,
+                            payload: payload
+                        })
+                    });
+                } else {
+                    // Direct request for read operations (q, pull)
+                    response = await fetch(`${graph.baseUrl}/${endpoint}`, {
+                        method: 'POST',
+                        headers: {
+                            'X-Authorization': `Bearer ${graph.token}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(payload)
+                    });
                 }
-                throw new Error(errorMsg);
-            }
 
-            try {
-                const data = JSON.parse(text);
-                // La API REST de Roam envuelve los resultados de 'q' y 'pull' en un objeto { result: [...] }
-                return (data && data.result !== undefined) ? data.result : data;
-            } catch {
-                return text; // Some endpoints might return OK with no JSON
+                if (response.status === 429 && rateHits < maxRateRetries) {
+                    rateHits += 1;
+                    const rawRa = response.headers.get('Retry-After');
+                    const parsedRa = rawRa ? parseFloat(rawRa) : NaN;
+                    const waitSec = Number.isFinite(parsedRa) && parsedRa > 0
+                        ? Math.max(1, parsedRa)
+                        : Math.min(60, 10 * rateHits);
+                    console.warn(`[API 429] Límite de tasa en ${graph.name}/${endpoint}; esperando ${waitSec}s...`);
+                    await new Promise(resolve => setTimeout(resolve, waitSec * 1000));
+                    continue;
+                }
+
+                const text = await response.text();
+
+                if (!response.ok) {
+                    let errorMsg = `HTTP Error ${response.status}`;
+                    try {
+                        const errorObj = JSON.parse(text);
+                        if (errorObj.message) errorMsg = errorObj.message;
+                        if (errorObj.error) errorMsg = errorObj.error;
+                    } catch {
+                        if (text) errorMsg = text;
+                    }
+                    throw new Error(errorMsg);
+                }
+
+                try {
+                    const data = JSON.parse(text);
+                    // La API REST de Roam envuelve los resultados de 'q' y 'pull' en un objeto { result: [...] }
+                    return (data && data.result !== undefined) ? data.result : data;
+                } catch {
+                    return text; // Some endpoints might return OK with no JSON
+                }
             }
         } catch (error) {
             let msg = error.message;
